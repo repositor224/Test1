@@ -16,6 +16,10 @@
 "red" = "红色";
 "green" = "绿色";
 "blue" = "蓝色";
+"color_temp" = "色温";
+"tint" = "色调";
+"highlights" = "高光";
+"shadows" = "阴影";
 
 // Errors
 "processing_error" = "处理错误";

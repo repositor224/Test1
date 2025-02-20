@@ -36,3 +36,9 @@
 "default_parameters" = "Default Parameters";
 "ok" = "OK";
 "cancel" = "Cancel";
+
+// 新增参数本地化
+"color_temp" = "Color Temp";
+"tint" = "Tint";
+"highlights" = "Highlights";
+"shadows" = "Shadows";
