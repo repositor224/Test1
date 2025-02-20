@@ -1,0 +1,31 @@
+"app_name" = "DIVELUME";
+
+// Main Interface
+"select_photo" = "选择图片";
+"save_photo" = "保存图片";
+"reset_parameters" = "重置参数";
+"select_to_start" = "潜入光影，绽放深海";
+"enhancing" = "正在增强...";
+"photo_saved" = "图片已保存至相册";
+"save_failed" = "保存失败";
+
+// Parameters
+"gamma" = "伽马";
+"saturation" = "饱和度";
+"brightness" = "亮度";
+"red" = "红色";
+"green" = "绿色";
+"blue" = "蓝色";
+
+// Errors
+"processing_error" = "处理错误";
+"unknown_error" = "未知错误";
+"conversion_failed" = "图像转换失败";
+
+// Settings
+"settings" = "设置";
+"language" = "语言";
+// "auto_save" = "自动保存";
+"default_parameters" = "默认参数";
+"ok" = "确定";
+"cancel" = "取消";

@@ -6,13 +6,33 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		8543FC792D674AFD00788BC4 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8543FC782D674AFD00788BC4 /* Metal.framework */; };
+		8543FC7B2D674BBF00788BC4 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8543FC7A2D674BBF00788BC4 /* MetalKit.framework */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		8543FC662D66B83600788BC4 /* DiveLume.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DiveLume.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8543FC782D674AFD00788BC4 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		8543FC7A2D674BBF00788BC4 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		8543FCA22D6757F000788BC4 /* Exceptions for "DiveLume" folder in "DiveLume" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 8543FC652D66B83600788BC4 /* DiveLume */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		8543FC682D66B83600788BC4 /* DiveLume */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				8543FCA22D6757F000788BC4 /* Exceptions for "DiveLume" folder in "DiveLume" target */,
+			);
 			path = DiveLume;
 			sourceTree = "<group>";
 		};
@@ -23,6 +43,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8543FC792D674AFD00788BC4 /* Metal.framework in Frameworks */,
+				8543FC7B2D674BBF00788BC4 /* MetalKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -33,6 +55,7 @@
 			isa = PBXGroup;
 			children = (
 				8543FC682D66B83600788BC4 /* DiveLume */,
+				8543FC772D674AFD00788BC4 /* Frameworks */,
 				8543FC672D66B83600788BC4 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -43,6 +66,15 @@
 				8543FC662D66B83600788BC4 /* DiveLume.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		8543FC772D674AFD00788BC4 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				8543FC7A2D674BBF00788BC4 /* MetalKit.framework */,
+				8543FC782D674AFD00788BC4 /* Metal.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -91,6 +123,7 @@
 			knownRegions = (
 				en,
 				Base,
+				"zh-Hans",
 			);
 			mainGroup = 8543FC5D2D66B83600788BC4;
 			minimizedProjectReferenceProxies = 1;
@@ -255,6 +288,13 @@
 				DEVELOPMENT_TEAM = R3HJTAN256;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DiveLume/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "";
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "";
+				INFOPLIST_KEY_NSCameraUsageDescription = "";
+				INFOPLIST_KEY_NSFileProviderDomainUsageDescription = "";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -284,6 +324,13 @@
 				DEVELOPMENT_TEAM = R3HJTAN256;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DiveLume/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "";
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "";
+				INFOPLIST_KEY_NSCameraUsageDescription = "";
+				INFOPLIST_KEY_NSFileProviderDomainUsageDescription = "";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

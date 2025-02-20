@@ -1,0 +1,38 @@
+//
+//  Localizable.strings
+//  DiveLume
+//
+//  Created by GuangBao Xu on 2025/2/20.
+//
+
+"app_name" = "DIVELUME";
+
+// Main Interface
+"select_photo" = "Select Photo";
+"save_photo" = "Save Photo";
+"reset_parameters" = "Reset Parameters";
+"select_to_start" = "Dive into Light, Unleash the Deep";
+"enhancing" = "Enhancing...";
+"photo_saved" = "Photo saved to album";
+"save_failed" = "Save failed";
+
+// Parameters
+"gamma" = "Gamma";
+"saturation" = "Saturation";
+"brightness" = "Brightness";
+"red" = "Red";
+"green" = "Green";
+"blue" = "Blue";
+
+// Errors
+"processing_error" = "Processing Error";
+"unknown_error" = "Unknown Error";
+"conversion_failed" = "Image conversion failed";
+
+// Settings
+"settings" = "Settings";
+"language" = "Language";
+// "auto_save" = "Auto Save";
+"default_parameters" = "Default Parameters";
+"ok" = "OK";
+"cancel" = "Cancel";
