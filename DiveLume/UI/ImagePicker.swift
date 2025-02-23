@@ -18,11 +18,12 @@ struct ImagePicker: UIViewControllerRepresentable {
     }
     
     func makeUIViewController(context: Context) -> PHPickerViewController {
-        var config = PHPickerConfiguration(photoLibrary: .shared())
+        var config = PHPickerConfiguration()
         config.filter = .images
         config.selectionLimit = 1
-        config.preferredAssetRepresentationMode = .current
+        config.preferredAssetRepresentationMode = .automatic
         
+        // 使用主线程创建 picker
         let picker = PHPickerViewController(configuration: config)
         picker.delegate = context.coordinator
         return picker
@@ -42,29 +43,41 @@ struct ImagePicker: UIViewControllerRepresentable {
         }
         
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-            guard let provider = results.first?.itemProvider else {
+            // 使用异步方式处理选择结果
+            Task { @MainActor in
+                // 关闭选择器
                 parent.presentationMode.wrappedValue.dismiss()
-                return
-            }
-            
-            if provider.canLoadObject(ofClass: UIImage.self) {
-                provider.loadObject(ofClass: UIImage.self) { [weak self] image, error in
-                    DispatchQueue.main.async {
-                        if let error = error {
-                            print("图片加载错误: \(error)")
-                            self?.parent.presentationMode.wrappedValue.dismiss()
-                            return
-                        }
-                        
-                        if let image = image as? UIImage {
-                            self?.parent.completion(image)
-                        }
-                        
-                        self?.parent.presentationMode.wrappedValue.dismiss()
-                    }
+                
+                // 如果没有选择图片，直接返回
+                guard let provider = results.first?.itemProvider,
+                      provider.canLoadObject(ofClass: UIImage.self) else {
+                    return
                 }
-            } else {
-                parent.presentationMode.wrappedValue.dismiss()
+                
+                // 使用 async/await 加载图片
+                do {
+                    let image = try await provider.loadObject(of: UIImage.self)
+                    parent.completion(image)
+                } catch {
+                    print("图片加载错误: \(error)")
+                }
+            }
+        }
+    }
+}
+
+// 扩展 NSItemProvider 以支持 async/await
+extension NSItemProvider {
+    func loadObject<T: NSItemProviderReading>(of type: T.Type) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            self.loadObject(ofClass: type) { object, error in
+                if let error = error {
+                    continuation.resume(throwing: error)
+                } else if let object = object as? T {
+                    continuation.resume(returning: object)
+                } else {
+                    continuation.resume(throwing: NSError(domain: "ImagePicker", code: -1))
+                }
             }
         }
     }

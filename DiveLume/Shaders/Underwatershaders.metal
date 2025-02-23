@@ -163,9 +163,13 @@ kernel void refinedUnderwaterV2(
     rgb = lab2rgb(lab);
     
     // 2. 应用用户的RGB调整
-    rgb.r = clamp(rgb.r * (1.0f + params.userRGB.x), 0.0f, 1.0f);
-    rgb.g = clamp(rgb.g * (1.0f + params.userRGB.y), 0.0f, 1.0f);
-    rgb.b = clamp(rgb.b * (1.0f + params.userRGB.z), 0.0f, 1.0f);
+    float3 adjustedRGB;
+    float redMix = params.userRGB.x >= 0.0 ? params.userRGB.x : params.userRGB.x * (1.0 - rgb.r);
+    float greenMix = params.userRGB.y >= 0.0 ? params.userRGB.y : params.userRGB.y * (1.0 - rgb.g);
+    float blueMix = params.userRGB.z >= 0.0 ? params.userRGB.z : params.userRGB.z * (1.0 - rgb.b);
+
+    adjustedRGB = rgb * (1.0 + float3(redMix, greenMix, blueMix));
+    rgb = clamp(adjustedRGB, 0.0f, 1.0f);
     
     // 3. 应用用户的HSV调整
     float3 hsv = rgb2hsv(rgb);

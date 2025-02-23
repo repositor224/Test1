@@ -29,9 +29,10 @@ final class UnderwaterProcessor: ObservableObject {
         var userParams = UserAdjustments()
         
         struct UserAdjustments {
-            var redFactor: Float = 0.0
-            var greenFactor: Float = 0.0
-            var blueFactor: Float = 0.0
+            // 将RGB调整范围扩大到 -1.0 到 1.0
+            var redFactor: Float = 0.0    // -1.0 表示完全抑制，1.0 表示最大增强
+            var greenFactor: Float = 0.0   
+            var blueFactor: Float = 0.0    
             var saturation: Float = 1.0
             var brightness: Float = 1.0
             var gamma: Float = 1.0

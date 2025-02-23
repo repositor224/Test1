@@ -732,7 +732,7 @@ struct AdjustmentsPanel: View {
     private func rangeFor(parameter: Parameter) -> ClosedRange<Float> {
         switch parameter {
         case .red, .green, .blue:
-            return 0...1
+            return -1.0...1.0
         case .saturation, .brightness:
             return 0...2
         case .gamma:
