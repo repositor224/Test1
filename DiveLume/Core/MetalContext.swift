@@ -36,8 +36,14 @@ class MetalContext {
     
     func createTexture(from cgImage: CGImage) throws -> MTLTexture {
         let loader = MTKTextureLoader(device: device)
+        let options: [MTKTextureLoader.Option: Any] = [
+            .SRGB: false,
+            .generateMipmaps: false,
+            .textureUsage: MTLTextureUsage.shaderRead.rawValue | MTLTextureUsage.shaderWrite.rawValue
+        ]
+        
         do {
-            return try loader.newTexture(cgImage: cgImage, options: [.SRGB : false])
+            return try loader.newTexture(cgImage: cgImage, options: options)
         } catch {
             throw UnderwaterError.textureCreationFailed
         }

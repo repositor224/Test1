@@ -240,50 +240,48 @@ struct ContentView: View {
         }
         
         autoreleasepool {
-            Future<MTLTexture, Error> { promise in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    autoreleasepool {
-                        do {
-                            guard let cgImage = image.cgImage else {
-                                throw MetalContext.UnderwaterError.imageConversionFailed
-                            }
-                            let texture = try MetalContext.shared.createTexture(from: cgImage)
-                            promise(.success(texture))
-                        } catch {
-                            promise(.failure(error))
-                        }
+            Task { @MainActor in
+                do {
+                    guard let cgImage = image.cgImage else {
+                        throw MetalContext.UnderwaterError.imageConversionFailed
                     }
-                }
-            }
-            .handleEvents(receiveSubscription: { _ in
-                DispatchQueue.main.async {
+                    
+                    // 设置处理状态
                     processor.isProcessing = true
-                }
-            })
-            .flatMap { texture in
-                processor.processAsync(texture: texture)
-                    .receive(on: DispatchQueue.main)
-            }
-            .flatMap { texture in
-                MetalContext.shared.safeTextureToImage(texture)
-                    .receive(on: DispatchQueue.main)
-            }
-            .sink(receiveCompletion: { completion in
-                if case .failure(let error) = completion {
-                    DispatchQueue.main.async {
-                        self.handleError(error)
+                    
+                    // 创建纹理
+                    let texture = try MetalContext.shared.createTexture(from: cgImage)
+                    
+                    // 处理图像
+                    let processedTexture = try await withCheckedThrowingContinuation { continuation in
+                        processor.processAsync(texture: texture)
+                            .sink(
+                                receiveCompletion: { completion in
+                                    if case .failure(let error) = completion {
+                                        continuation.resume(throwing: error)
+                                    }
+                                },
+                                receiveValue: { texture in
+                                    continuation.resume(returning: texture)
+                                }
+                            )
+                            .store(in: &cancellables)
                     }
+                    
+                    // 转换回 UIImage
+                    let processedImage = try await MetalContext.shared.safeTextureToImage(processedTexture).value
+                    
+                    // 更新 UI
+                    self.inputImage = processedImage
+                    self.initialImage = processedImage
+                    
+                } catch {
+                    handleError(error)
                 }
-                DispatchQueue.main.async {
-                    processor.isProcessing = false
-                }
-            }, receiveValue: { image in
-                DispatchQueue.main.async {
-                    self.inputImage = image
-                    self.initialImage = image
-                }
-            })
-            .store(in: &cancellables)
+                
+                // 重置处理状态
+                processor.isProcessing = false
+            }
         }
     }
     
@@ -338,15 +336,11 @@ struct ContentView: View {
     
     // 新增统一错误处理方法
     private func handleError(_ error: Error) {
-        DispatchQueue.main.async {
-            if let metalError = error as? MetalContext.UnderwaterError {
-                self.lastError = metalError
-            } else {
-                self.lastError = .imageConversionFailed
-            }
+        if let metalError = error as? MetalContext.UnderwaterError {
+            self.lastError = metalError
             self.showErrorAlert = true
-            self.processor.isProcessing = false
         }
+        print("处理错误: \(error)")
     }
 }
 
@@ -539,7 +533,10 @@ struct ProcessingOverlay: View {
 struct PhotoPlaceholder: View {
     var body: some View {
         VStack(spacing: 20) {
-            Image(systemName: "camera.filters")  // 使用系统图标
+//            Image(systemName: "photo.on.rectangle.angled")
+//            Image(systemName: "photo.on.rectangle.angled")
+//                .font(.system(size: 60))
+            Image("divelumeicon")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 80, height: 80)
@@ -565,10 +562,6 @@ struct AdjustmentsPanel: View {
         case red = "red"
         case green = "green"
         case blue = "blue"
-        case colorTemp = "color_temp"
-        case tint = "tint"
-        case highlights = "highlights"
-        case shadows = "shadows"
         
         var localizedName: String {
             return rawValue.localized
@@ -602,7 +595,7 @@ struct AdjustmentsPanel: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.white)
                 
-                Text(tickValue(for: getCurrentValue()))
+                Text(tickValue(for: selectedParameter))
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.white.opacity(0.8))
             }
@@ -612,20 +605,60 @@ struct AdjustmentsPanel: View {
     }
     
     private var parameterSelector: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 20) {
-                ForEach(Parameter.allCases, id: \.self) { parameter in
-                    ParameterButton(
-                        icon: iconFor(parameter),
-                        isSelected: selectedParameter == parameter
-                    ) {
-                        withAnimation(.spring()) {
-                            selectedParameter = parameter
-                        }
-                    }
+        HStack(spacing: 20) {
+            ParameterButton(
+                icon: ParameterIcons.gamma,
+                isSelected: selectedParameter == .gamma
+            ) {
+                withAnimation(.spring()) {
+                    selectedParameter = .gamma
                 }
             }
-            .padding(.horizontal, 20)
+            
+            ParameterButton(
+                icon: ParameterIcons.saturation,
+                isSelected: selectedParameter == .saturation
+            ) {
+                withAnimation(.spring()) {
+                    selectedParameter = .saturation
+                }
+            }
+            
+            ParameterButton(
+                icon: ParameterIcons.brightness,
+                isSelected: selectedParameter == .brightness
+            ) {
+                withAnimation(.spring()) {
+                    selectedParameter = .brightness
+                }
+            }
+            
+            ParameterButton(
+                icon: ParameterIcons.red,
+                isSelected: selectedParameter == .red
+            ) {
+                withAnimation(.spring()) {
+                    selectedParameter = .red
+                }
+            }
+            
+            ParameterButton(
+                icon: ParameterIcons.green,
+                isSelected: selectedParameter == .green
+            ) {
+                withAnimation(.spring()) {
+                    selectedParameter = .green
+                }
+            }
+            
+            ParameterButton(
+                icon: ParameterIcons.blue,
+                isSelected: selectedParameter == .blue
+            ) {
+                withAnimation(.spring()) {
+                    selectedParameter = .blue
+                }
+            }
         }
     }
     
@@ -643,14 +676,6 @@ struct AdjustmentsPanel: View {
             return parameters.userParams.brightness
         case .gamma:
             return parameters.userParams.gamma
-        case .colorTemp:
-            return parameters.userParams.colorTemp
-        case .tint:
-            return parameters.userParams.tint
-        case .highlights:
-            return parameters.userParams.highlights
-        case .shadows:
-            return parameters.userParams.shadows
         }
     }
     
@@ -668,81 +693,23 @@ struct AdjustmentsPanel: View {
             return $parameters.userParams.brightness
         case .gamma:
             return $parameters.userParams.gamma
-        case .colorTemp:
-            return $parameters.userParams.colorTemp
-        case .tint:
-            return $parameters.userParams.tint
-        case .highlights:
-            return $parameters.userParams.highlights
-        case .shadows:
-            return $parameters.userParams.shadows
         }
     }
     
     private func rangeFor(parameter: Parameter) -> ClosedRange<Float> {
         switch parameter {
         case .red, .green, .blue:
-            return -1.0...1.0
-        case .saturation:
-            return 0.0...2.0
-        case .brightness:
-            return 0.0...2.0
+            return 0...1
+        case .saturation, .brightness:
+            return 0...2
         case .gamma:
-            return 0.5...1.5
-        case .colorTemp:
-            return 2.0...10.0
-        case .tint:
-            return -1.0...1.0
-        case .highlights, .shadows:
-            return -1.0...1.0
+            return 0...2
         }
     }
     
-    private func stepFor(parameter: Parameter) -> Float {
-        switch parameter {
-        case .red, .green, .blue:
-            return 0.05
-        case .saturation, .brightness, .gamma:
-            return 0.05
-        case .colorTemp:
-            return 0.1
-        case .tint, .highlights, .shadows:
-            return 0.05
-        }
-    }
-    
-    private func tickValue(for value: Float) -> String {
-        switch selectedParameter {
-        case .colorTemp:
-            return String(format: "%.1f", value)
-        default:
-            return String(format: "%.2f", value)
-        }
-    }
-    
-    private func iconFor(_ parameter: Parameter) -> Image {
-        switch parameter {
-        case .gamma:
-            return ParameterIcons.gamma
-        case .saturation:
-            return ParameterIcons.saturation
-        case .brightness:
-            return ParameterIcons.brightness
-        case .red:
-            return ParameterIcons.red
-        case .green:
-            return ParameterIcons.green
-        case .blue:
-            return ParameterIcons.blue
-        case .colorTemp:
-            return Image(systemName: "thermometer")
-        case .tint:
-            return Image(systemName: "paintpalette")
-        case .highlights:
-            return Image(systemName: "sun.max")
-        case .shadows:
-            return Image(systemName: "moon")
-        }
+    private func tickValue(for parameter: Parameter) -> String {
+        let value = getCurrentValue()
+        return String(format: "%.2f", value)
     }
 }
 
@@ -772,10 +739,6 @@ struct CustomSlider: View {
             return 0.05
         case .saturation, .brightness, .gamma:
             return 0.05
-        case .colorTemp:
-            return 0.1
-        case .tint, .highlights, .shadows:
-            return 0.05
         }
     }
     
@@ -793,9 +756,6 @@ struct CustomSlider: View {
             
             // 刻度线部分（包含手势）
             GeometryReader { geometry in
-                let width = max(geometry.size.width, 1) // 确保宽度至少为1
-                let spacing = max(width / CGFloat(totalSteps - 1), 0.1) // 确保间距大于0
-                
                 HStack(spacing: 0) {
                     ForEach(0..<totalSteps, id: \.self) { index in
                         let currentValue = range.lowerBound + Float(index) * step
@@ -812,16 +772,16 @@ struct CustomSlider: View {
                                     .frame(width: 20, alignment: .center)
                             }
                         }
-                        .frame(width: spacing)
+                        .frame(width: geometry.size.width / CGFloat(totalSteps - 1))
                     }
                 }
-                .offset(x: calculateOffset(for: width))
+                .offset(x: calculateOffset(for: geometry.size.width))
                 .offset(y: 10)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { gesture in
-                            let stepWidth = width / CGFloat(totalSteps - 1)
+                            let stepWidth = geometry.size.width / CGFloat(totalSteps - 1)
                             let translationDelta = gesture.translation.width - lastTranslation
                             
                             let rawDelta = Float(translationDelta / stepWidth) * step
@@ -842,9 +802,10 @@ struct CustomSlider: View {
     }
     
     private func calculateOffset(for width: CGFloat) -> CGFloat {
-        let stepWidth = max(width / CGFloat(totalSteps - 1), 0.1)
+        let stepWidth = width / CGFloat(totalSteps - 1)
         let currentStep = Int((value - range.lowerBound) / step)
-        return min(max((width/2) - (stepWidth * CGFloat(currentStep)) - stepWidth/2, -width), width)
+        // 精确计算偏移：使当前值刻度线对齐中心点
+        return (width/2) - (stepWidth * CGFloat(currentStep)) - stepWidth/2
     }
     
     // 在手势结束时对齐到最近的刻度
@@ -854,15 +815,8 @@ struct CustomSlider: View {
     }
     
     private func tickLabel(for value: Float) -> String {
-        switch parameterType {
-        case .colorTemp:
-            if value.truncatingRemainder(dividingBy: 1.0) == 0 {
-                return String(format: "%.0f", value)
-            }
-            return ""
-        default:
-            return String(format: "%.2f", value)
-        }
+        // 所有参数都使用两位小数显示
+        return String(format: "%.2f", value)
     }
 }
 
@@ -887,16 +841,12 @@ struct ProcessingParameters {
     var userParams = UserAdjustments()
     
     struct UserAdjustments {
-        var redFactor: Float = -1.0
-        var greenFactor: Float = -1.0
-        var blueFactor: Float = -1.0
+        var redFactor: Float = 0.0
+        var greenFactor: Float = 0.0
+        var blueFactor: Float = 0.0
         var saturation: Float = 1.0
         var brightness: Float = 1.0
-        var gamma: Float = 0.85
-        var colorTemp: Float = 6.5
-        var tint: Float = 0.0
-        var highlights: Float = 0.0
-        var shadows: Float = 0.0
+        var gamma: Float = 0.8  // 默认gamma降低0.2
     }
 }
 

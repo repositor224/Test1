@@ -9,7 +9,6 @@ struct ShaderParameters {
     // 用户手动调节参数
     float3 userRGB;  // x:red, y:green, z:blue
     float3 userAdjustments;  // x:saturation, y:brightness, z:gamma
-    float4 colorGrading;     // colorTemp, tint, highlights, shadows
 };
 
 // RGB 转 LAB 的辅助函数
@@ -134,6 +133,19 @@ float3 hsv2rgb(float3 hsv) {
     return rgb;
 }
 
+// 新增：自动色彩平衡函数
+float3 autoColorBalance(float3 rgb) {
+    float avgLuminance = max(dot(rgb, float3(0.299, 0.587, 0.114)), 0.001);  // 避免除零
+    float blueDominance = min(rgb.b / avgLuminance, 2.0);  // 限制最大值
+    float redWeakness = clamp(1.0 - (rgb.r / avgLuminance), 0.0, 1.0);  // 确保在 0-1 范围内
+    
+    return float3(
+        rgb.r * (1.0 + redWeakness * 0.5),
+        rgb.g,
+        rgb.b * (1.0 - blueDominance * 0.3)
+    );
+}
+
 kernel void refinedUnderwaterV2(
     texture2d<float, access::read> input [[texture(0)]],
     texture2d<float, access::write> output [[texture(1)]],
@@ -143,77 +155,26 @@ kernel void refinedUnderwaterV2(
     float4 pixel = input.read(gid);
     float3 rgb = pixel.rgb;
     
-    // 1. 首先进行色彩空间转换和深度估计
+    // 1. 应用自动调色算法的参数
     float3 lab = rgb2lab(rgb);
-    float depth = (lab.x / 100.0);
-    float depthFactor = mix(1.4, 0.7, depth);  // 增加深度对比度
+    float normalizedA = (lab.y + 128.0f) / 255.0f;
+    normalizedA = normalizedA + params.weights.x * (0.5f - normalizedA);
+    lab.y = (normalizedA * 255.0f) - 128.0f;
+    rgb = lab2rgb(lab);
     
-    // 2. 改进的色温调整 - 减少蓝色倾向
-    float colorTemp = (params.colorGrading.x * 1000.0 - 6500.0) / 4500.0;
-    float3 tempAdjust = float3(
-        1.0 + (colorTemp > 0.0 ? colorTemp * -0.2 : colorTemp * -0.3),  // 减少红色抑制
-        1.0,                                                            // 保持绿色不变
-        1.0 + (colorTemp > 0.0 ? colorTemp * 0.4 : colorTemp * 0.1)     // 降低蓝色增强
-    );
-    rgb *= tempAdjust;
+    // 2. 应用用户的RGB调整
+    rgb.r = clamp(rgb.r * (1.0f + params.userRGB.x), 0.0f, 1.0f);
+    rgb.g = clamp(rgb.g * (1.0f + params.userRGB.y), 0.0f, 1.0f);
+    rgb.b = clamp(rgb.b * (1.0f + params.userRGB.z), 0.0f, 1.0f);
     
-    // 3. 水下色彩补偿 - 调整补偿强度
-    float3 waterCompensation = float3(
-        1.0 + depth * 0.5,      // 更强的红色补偿
-        1.0 - depth * 0.1,      // 轻微抑制绿色
-        1.0 + depth * 0.2       // 适度增强蓝色
-    );
-    rgb *= waterCompensation;
-    
-    // 4. 改进的RGB通道调整
-    float3 adjustedRGB;
-    float redMix = params.userRGB.x >= 0.0 ? params.userRGB.x : params.userRGB.x * (1.0 - rgb.r);
-    float greenMix = params.userRGB.y >= 0.0 ? params.userRGB.y : params.userRGB.y * (1.0 - rgb.g);
-    float blueMix = params.userRGB.z >= 0.0 ? params.userRGB.z : params.userRGB.z * (1.0 - rgb.b);
-    
-    adjustedRGB = rgb * (1.0 + float3(redMix, greenMix, blueMix));
-    rgb = clamp(adjustedRGB, 0.0f, 1.0f);
-    
-    // 5. 局部对比度增强
-    float luminance = dot(rgb, float3(0.299, 0.587, 0.114));
-    float contrast = mix(1.1, 1.3, luminance);  // 降低对比度增强程度
-    rgb = pow(rgb, float3(1.0 / contrast));
-    
-    // 6. 高光和阴影处理
-    float highlightsMask = smoothstep(0.5, 1.0, luminance);
-    float shadowsMask = smoothstep(0.4, 0.0, luminance);
-    
-    // 改进的高光处理
-    float highlightsAdjust = params.colorGrading.z;
-    float3 highlights = rgb * (1.0 + highlightsAdjust * (1.0 - luminance));
-    
-    // 改进的阴影处理
-    float shadowsAdjust = params.colorGrading.w;
-    float3 shadows = rgb * (1.0 + shadowsAdjust * luminance);
-    
-    rgb = mix(rgb, highlights, highlightsMask);
-    rgb = mix(rgb, shadows, shadowsMask);
-    
-    // 7. 改进的HSV调整
+    // 3. 应用用户的HSV调整
     float3 hsv = rgb2hsv(rgb);
-    float saturationBoost = mix(1.2, 1.4, depth);  // 深度越大饱和度提升越多
-    hsv.y = clamp(hsv.y * params.userAdjustments.x * saturationBoost, 0.0f, 1.0f);
+    hsv.y = clamp(hsv.y * params.userAdjustments.x, 0.0f, 1.0f);
     hsv.z = clamp(hsv.z * params.userAdjustments.y, 0.0f, 1.0f);
     rgb = hsv2rgb(hsv);
     
-    // 8. 紫色调整 - 降低紫色调强度
-    float purpleTint = mix(0.05, 0.08, depth);  // 降低紫色调的强度
-    rgb.r = mix(rgb.r, rgb.r * (1.0 + purpleTint), depth * 0.7);
-    rgb.b = mix(rgb.b, rgb.b * (1.0 + purpleTint), depth * 0.7);
+    // 4. 应用用户的Gamma校正
+    rgb = pow(max(rgb, float3(0.0001f)), float3(1.0f / max(params.userAdjustments.z, 0.0001f)));
     
-    // 9. 最终gamma校正 - 调整gamma范围
-    float adaptiveGamma = params.userAdjustments.z * mix(0.85, 1.05, depth);
-    rgb = pow(max(rgb, float3(0.0001f)), float3(1.0f / adaptiveGamma));
-    
-    // 10. 最终色彩平衡 - 减少深度对颜色的影响
-    float colorBalance = mix(0.2, 0.4, depth);  // 降低深度影响
-    float3 finalBalance = mix(float3(1.0), rgb, colorBalance);
-    rgb *= finalBalance;
-    
-    output.write(float4(clamp(rgb, 0.0f, 1.0f), pixel.a), gid);
+    output.write(float4(rgb, pixel.a), gid);
 }

@@ -22,26 +22,19 @@ final class UnderwaterProcessor: ObservableObject {
     struct ProcessingParameters {
         var zValue: Float = 15.0
         // 自动调色算法使用的参数
-        var weights: SIMD4<Float> = [0.45, 0.15, 0.25, 1.0]  // 调整红绿蓝通道的权重和gamma
-        var channelParams: SIMD3<Float> = [1.3, 1.2, 0.0]   // 提高饱和度和亮度的基准值
+        var weights: SIMD4<Float> = [0.3, 0.05, 0.05, 1.2]  // red_factor, green_factor, blue_factor, gamma
+        var channelParams: SIMD3<Float> = [1.2, 1.1, 0.0]   // saturation_factor, brightness_factor, unused
         
         // 用户手动调节的参数
         var userParams = UserAdjustments()
         
         struct UserAdjustments {
-            // 将RGB调整范围扩大到 -1.0 到 1.0，允许抑制和增强
-            var redFactor: Float = -1    // -1.0 表示完全抑制，1.0 表示最大增强
-            var greenFactor: Float = -1   // 降低绿色
-            var blueFactor: Float = -1     // 提升蓝色
-            var saturation: Float = 1.0     // 默认值改回1.0
-            var brightness: Float = 1.0     // 默认值改回1.0
-            var gamma: Float = 0.85        // 降低gamma使暗部细节更清晰
-            
-            // 新增高级调色参数
-            var colorTemp: Float = 6.5  // 默认值改为 6.5 (对应 6500K)
-            var tint: Float = 0.0          // -1.0(绿) 到 1.0(品红)
-            var highlights: Float = 0.0    // -1.0 到 1.0
-            var shadows: Float = 0.0       // -1.0 到 1.0
+            var redFactor: Float = 0.0
+            var greenFactor: Float = 0.0
+            var blueFactor: Float = 0.0
+            var saturation: Float = 1.0
+            var brightness: Float = 1.0
+            var gamma: Float = 1.0
         }
         
         static func calculateOptimizedParameters(for texture: MTLTexture) -> ProcessingParameters {
@@ -96,11 +89,7 @@ final class UnderwaterProcessor: ObservableObject {
                                  params.userParams.blueFactor),
             userAdjustments: SIMD3<Float>(params.userParams.saturation,
                                          params.userParams.brightness,
-                                         params.userParams.gamma),
-            colorGrading: SIMD4<Float>(params.userParams.colorTemp,
-                                      params.userParams.tint,
-                                      params.userParams.highlights,
-                                      params.userParams.shadows)
+                                         params.userParams.gamma)
         )
         encoder.setBytes(&shaderParams, length: MemoryLayout<ShaderParameters>.size, index: 0)
         
@@ -121,19 +110,23 @@ final class UnderwaterProcessor: ObservableObject {
     }
     
     private func reprocessWithCurrentTexture(_ texture: MTLTexture) throws {
+        guard !isProcessing else { return }
+        
         isProcessing = true
         defer { isProcessing = false }
         
         do {
             let outputTexture = try processInternal(texture: texture)
-            // 通知 UI 更新
-            NotificationCenter.default.post(
-                name: NSNotification.Name("ImageProcessingComplete"),
-                object: nil,
-                userInfo: ["texture": outputTexture]
-            )
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: NSNotification.Name("ImageProcessingComplete"),
+                    object: self,
+                    userInfo: ["texture": outputTexture]
+                )
+            }
         } catch {
             print("重新处理失败: \(error)")
+            throw error
         }
     }
     
@@ -171,12 +164,9 @@ final class UnderwaterProcessor: ObservableObject {
 
 extension UnderwaterProcessor {
     func processAsync(texture: MTLTexture) -> Future<MTLTexture, Error> {
-        Future { [weak self] promise in
+        Future { [self] promise in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    guard let self = self else {
-                        throw MetalContext.UnderwaterError.commandBufferCreationFailed
-                    }
                     let result = try self.process(texture: texture)
                     promise(.success(result))
                 } catch {
@@ -187,12 +177,13 @@ extension UnderwaterProcessor {
     }
 }
 
-// 添加ShaderParameters结构体定义
+// 修改 ShaderParameters 结构体定义
 struct ShaderParameters {
     var zValue: Float
-    var weights: SIMD4<Float>
-    var channelParams: SIMD3<Float>
-    var userRGB: SIMD3<Float>
-    var userAdjustments: SIMD3<Float>
-    var colorGrading: SIMD4<Float>  // 新增：colorTemp, tint, highlights, shadows
+    var weights: SIMD4<Float>  // x:red_factor, y:green_factor, z:blue_factor, w:gamma (auto)
+    var channelParams: SIMD3<Float>  // x:saturation_factor, y:brightness_factor, z:unused (auto)
+    
+    // 用户手动调节参数
+    var userRGB: SIMD3<Float>  // x:red, y:green, z:blue
+    var userAdjustments: SIMD3<Float>  // x:saturation, y:brightness, z:gamma
 }
