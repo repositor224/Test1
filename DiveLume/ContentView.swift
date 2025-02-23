@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var saveToastMessage = ""
     @State private var showSettings = false
     @State private var isImagePickerActive = false
+    @State private var isShowingOriginal = false
     
     // 使用处理器的参数绑定
     private var parameters: Binding<UnderwaterProcessor.ProcessingParameters> {
@@ -158,12 +159,62 @@ struct ContentView: View {
                 .ignoresSafeArea()
                 
                 if let image = inputImage {
-                    ZoomableContainer(maxScale: 5) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(maxWidth: proxy.size.width, maxHeight: proxy.size.height)
-                            .padding(.vertical, 20)
+                    ZStack {
+                        // 分屏显示
+                        HStack(spacing: 0) {
+                            // 左边显示原图
+                            if let originalImage = initialImage {
+                                ZoomableContainer(maxScale: 5) {
+                                    Image(uiImage: originalImage)
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(maxWidth: proxy.size.width / 2)
+                                        .padding(.vertical, 20)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            
+                            // 右边显示处理后的图片
+                            ZoomableContainer(maxScale: 5) {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(maxWidth: proxy.size.width / 2)
+                                    .padding(.vertical, 20)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .opacity(isShowingOriginal ? 1 : 0)
+                        
+                        // 默认显示处理后的完整图片
+                        ZoomableContainer(maxScale: 5) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: proxy.size.width)
+                                .padding(.vertical, 20)
+                        }
+                        .opacity(isShowingOriginal ? 0 : 1)
+                        
+                        // 分割线
+                        if isShowingOriginal {
+                            Rectangle()
+                                .fill(Color.white)
+                                .frame(width: 2)
+                                .frame(maxHeight: .infinity)
+                                .opacity(0.8)
+                        }
+                        
+                        // 对比按钮
+                        VStack {
+                            Spacer()
+                            HStack {
+                                CompareButton(isShowingOriginal: $isShowingOriginal)
+                                    .padding(.leading, 16)
+                                    .padding(.bottom, 40)
+                                Spacer()
+                            }
+                        }
                     }
                     .overlay(
                         ProcessingOverlay(isProcessing: processor.isProcessing)
@@ -241,7 +292,8 @@ struct ContentView: View {
     private func processImage(_ image: UIImage) {
         // 在处理新图片时清理旧图片和渲染管道
         self.inputImage = nil
-        self.initialImage = nil
+        // 保存原始图片
+        self.initialImage = image  // 修改这里：先保存原始图片
         processor.clearCurrentTextures()
         
         // 重置所有参数到默认值
@@ -281,9 +333,8 @@ struct ContentView: View {
                     // 转换回 UIImage
                     let processedImage = try await MetalContext.shared.safeTextureToImage(processedTexture).value
                     
-                    // 更新 UI
+                    // 更新处理后的图片
                     self.inputImage = processedImage
-                    self.initialImage = processedImage
                     
                 } catch {
                     handleError(error)
@@ -922,6 +973,26 @@ struct ParameterButton: View {
                 )
         }
         .buttonStyle(PlainButtonStyle())
+    }
+}
+
+// 修改 CompareButton 的实现
+struct CompareButton: View {
+    @Binding var isShowingOriginal: Bool
+    
+    var body: some View {
+        Button(action: {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isShowingOriginal.toggle()  // 切换对比状态
+            }
+        }) {
+            Image(systemName: "arrow.left.and.right.circle.fill")
+                .font(.system(size: 24))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .background(Color.black.opacity(0.5))
+                .clipShape(Circle())
+        }
     }
 }
 
