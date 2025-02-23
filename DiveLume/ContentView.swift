@@ -7,7 +7,13 @@ struct ContentView: View {
     @StateObject private var processor: UnderwaterProcessor
     @StateObject private var languageManager = LanguageManager.shared
     @State private var inputImage: UIImage?
-    @State private var showPicker = false
+    @State private var showPicker = false {
+        didSet {
+            if showPicker && !isImagePickerActive {
+                isImagePickerActive = true
+            }
+        }
+    }
     @State private var showErrorAlert = false
     @State private var lastError: MetalContext.UnderwaterError?
     @State private var cancellables = Set<AnyCancellable>()
@@ -17,6 +23,7 @@ struct ContentView: View {
     @State private var showSaveToast = false
     @State private var saveToastMessage = ""
     @State private var showSettings = false
+    @State private var isImagePickerActive = false
     
     // 使用处理器的参数绑定
     private var parameters: Binding<UnderwaterProcessor.ProcessingParameters> {
@@ -57,9 +64,14 @@ struct ContentView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showPicker) {
+            .sheet(isPresented: $showPicker, onDismiss: {
+                isImagePickerActive = false
+            }) {
                 ImagePicker { image in
-                    processImage(image)
+                    Task { @MainActor in
+                        let processableImage = preprocessImage(image)
+                        processImage(processableImage)
+                    }
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -183,18 +195,16 @@ struct ContentView: View {
             // 紧凑型参数面板
             AdjustmentsPanel(parameters: parameters)
                 .frame(height: 180, alignment: .top)
-                // .background(Color.blue.opacity(0.2)) // 调试用背景色
             
-            // 操作按钮区域 - Safari 风格
+            // 操作按钮区域
             actionButtons
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)  // 减小垂直内边距
-                .padding(.bottom, 24)   // 减小底部安全距离
-                .background(Color.black.opacity(0.92))
+                .padding(.vertical, 8)
+                .padding(.bottom, 24)
         }
     }
     
-    // 更新 actionButtons 布局
+    // 更新 actionButtons 布局，增加按钮的可见度
     private var actionButtons: some View {
         HStack(spacing: 40) {
             actionButton(systemImage: "photo", text: "select_photo".localized) {
@@ -208,23 +218,23 @@ struct ContentView: View {
         }
     }
     
-    // 优化按钮样式
+    // 优化按钮样式，增加按钮背景的不透明度
     private func actionButton(systemImage: String, text: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: systemImage)
                     .font(.system(size: 18))
-                    .foregroundColor(.white.opacity(0.8))
+                    .foregroundColor(.white.opacity(0.9))
                     .frame(width: 40, height: 40)
-                    .background(Color.white.opacity(0.15))
+                    .background(Color.black.opacity(0.6)) // 调整按钮背景
                     .clipShape(Circle())
                 
                 Text(text)
                     .font(.caption)
-                    .foregroundColor(.white.opacity(0.8))
+                    .foregroundColor(.white.opacity(0.9))
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PlainButtonStyle())
     }
     
     // MARK: - 业务逻辑
@@ -359,32 +369,37 @@ struct ZoomableContainer<Content: View>: View {
     
     var body: some View {
         GeometryReader { proxy in
-            content
-                .overlay(
-                    GeometryReader { contentGeometry in
-                        Color.clear
-                            .onAppear {
-                                contentSize = contentGeometry.size
-                            }
+            ZStack {
+                Color.clear
+                
+                content
+                    .overlay(
+                        GeometryReader { contentGeometry in
+                            Color.clear
+                                .preference(key: SizePreferenceKey.self, value: contentGeometry.size)
+                        }
+                    )
+                    .scaleEffect(currentScale)
+                    .offset(offset)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            // 先处理双击手势
+            .gesture(
+                TapGesture(count: 2)
+                    .onEnded {
+                        withAnimation(.spring()) {
+                            toggleZoom()
+                        }
                     }
-                )
-                .scaleEffect(currentScale)
-                .offset(offset)
-                .gesture(
+            )
+            // 再处理缩放和拖动手势
+            .gesture(
+                SimultaneousGesture(
                     MagnificationGesture()
                         .onChanged { value in
                             adjustScale(value)
-                        }
-                )
-                .simultaneousGesture(
-                    TapGesture(count: 2)
-                        .onEnded {
-                            withAnimation(.spring()) {
-                                toggleScale()
-                            }
-                        }
-                )
-                .gesture(
+                        },
                     DragGesture()
                         .onChanged { value in
                             adjustOffset(value)
@@ -393,17 +408,30 @@ struct ZoomableContainer<Content: View>: View {
                             lastOffset = offset
                         }
                 )
+            )
+            .onPreferenceChange(SizePreferenceKey.self) { size in
+                contentSize = size
+            }
+        }
+    }
+    
+    private func toggleZoom() {
+        if currentScale > 1.0 {
+            // 如果已经放大，则恢复原始大小
+            currentScale = 1.0
+            offset = .zero
+            lastOffset = .zero
+        } else {
+            // 如果是原始大小，则放大到2倍
+            currentScale = 2.0
+            offset = .zero
+            lastOffset = .zero
         }
     }
     
     private func adjustScale(_ value: CGFloat) {
-        let delta = value / currentScale
-        currentScale = min(max(currentScale * delta, 1), maxScale)
-        constrainOffset()
-    }
-    
-    private func toggleScale() {
-        currentScale = currentScale == 1 ? 3 : 1
+        let newScale = currentScale * value
+        currentScale = min(max(newScale, 1), maxScale)
         constrainOffset()
     }
     
@@ -418,21 +446,26 @@ struct ZoomableContainer<Content: View>: View {
     private func constrainOffset() {
         let maxX = (contentSize.width * (currentScale - 1)) / 2
         let maxY = (contentSize.height * (currentScale - 1)) / 2
-        
-        offset = CGSize(
-            width: min(max(offset.width, -maxX), maxX),
-            height: min(max(offset.height, -maxY), maxY)
-        )
+        offset = constrainedOffset(offset)
     }
     
-    private func constrainedOffset(_ newOffset: CGSize) -> CGSize {
+    private func constrainedOffset(_ proposedOffset: CGSize) -> CGSize {
         let maxX = (contentSize.width * (currentScale - 1)) / 2
         let maxY = (contentSize.height * (currentScale - 1)) / 2
         
         return CGSize(
-            width: newOffset.width.clamped(to: -maxX...maxX),
-            height: newOffset.height.clamped(to: -maxY...maxY)
+            width: max(min(proposedOffset.width, maxX), -maxX),
+            height: max(min(proposedOffset.height, maxY), -maxY)
         )
+    }
+}
+
+// 添加 SizePreferenceKey
+private struct SizePreferenceKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        value = nextValue()
     }
 }
 
@@ -891,3 +924,4 @@ struct ParameterButton: View {
         .buttonStyle(PlainButtonStyle())
     }
 }
+
